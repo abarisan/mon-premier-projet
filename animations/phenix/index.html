@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>L'envol du phénix</title>
+<meta name="claude:search" content="Court film d'animation vertical de 8 secondes, avec le son : une braise bat dans la cendre, un phénix en sort, ouvre ses ailes, s'envole et se déploie dans la nuit. On appuie sur lecture, on peut couper le son et parcourir le film image par image. Fond presque noir, oiseau de feu orange et or.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100vh;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;background:#030307;color:#f3e6d2;font:16px/1.4 system-ui,sans-serif;color-scheme:dark}
+#stage{position:relative;height:100%;width:100%;display:grid;place-items:center;overflow:hidden}
+canvas{display:block;max-width:100%;max-height:100%;aspect-ratio:9/16;height:100%;object-fit:contain;cursor:pointer}
+button{font:inherit;color:inherit;background:none;border:0;min-height:44px;padding:0 12px;cursor:pointer;border-radius:8px}
+button:focus-visible,input:focus-visible{outline:2px solid #ffb04a;outline-offset:2px}
+#big{position:absolute;bottom:9%;left:50%;transform:translateX(-50%);background:#ffb04a;color:#1d0a02;font-weight:650;padding:0 26px;min-height:52px;border-radius:26px;white-space:nowrap}
+#big[hidden]{display:none}
+#bar{display:flex;align-items:center;gap:4px;width:min(100%,560px);padding:4px 8px}
+#seek{flex:1;accent-color:#ff9a34;height:44px}
+#play{width:84px}#mute{width:112px}
+output{font-variant-numeric:tabular-nums;width:52px;text-align:right;font-size:14px}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="film" role="img" aria-label="Un phénix renaît de ses cendres et prend son envol"></canvas><button id="big">Lancer l'envol</button></div>
+<div id="bar"><button id="play">Lecture</button><input id="seek" type="range" min="0" max="8" step="0.0333" value="0" aria-label="Position dans le film"><output id="time">0,0 s</output><button id="mute">Son activé</button></div>
+<script src="film.js"></script>
+<script>
+{
+  const $ = i => document.getElementById(i), cv = $('film'), ctx = cv.getContext('2d');
+  let ac, gain, buffer, node, playing = false, t = 7.6, t0 = 0, muted = false, fresh = true; // affiche : la pose finale
+  const show = () => { film.draw(ctx, t); $('seek').value = fresh ? 0 : t; $('time').textContent = (fresh ? 0 : t).toFixed(1).replace('.', ',') + ' s'; };
+  const size = () => { const h = Math.min(1920, Math.max(480, Math.round(cv.clientHeight * Math.min(devicePixelRatio || 1, 1.5)))); cv.height = h; cv.width = Math.round(h * 9 / 16); show(); };
+  const stop = () => { playing = false; if (node) { node.onended = null; node.stop(); node = null; } $('play').textContent = 'Lecture'; };
+  const tick = () => { if (!playing) return; t = Math.max(0, ac.currentTime - t0); if (t >= film.DUR) { t = film.DUR; stop(); $('big').textContent = 'Revoir'; $('big').hidden = false; } show(); requestAnimationFrame(tick); };
+  async function play() {
+    if (playing) return stop();
+    playing = true; $('play').textContent = 'Pause'; $('big').hidden = true;
+    if (!ac) {
+      ac = new (window.AudioContext || webkitAudioContext)(); gain = ac.createGain(); gain.gain.value = muted ? 0 : 1; gain.connect(ac.destination);
+      const s = film.sound(ac.sampleRate); buffer = ac.createBuffer(2, s[0].length, ac.sampleRate); s.forEach((d, i) => buffer.getChannelData(i).set(d));
+    }
+    await ac.resume(); if (!playing) return;
+    if (fresh || t >= film.DUR - .02) t = 0; fresh = false;
+    node = ac.createBufferSource(); node.buffer = buffer; node.connect(gain);
+    const at = ac.currentTime + .06; t0 = at - t; node.start(at, t); // l'image suit l'horloge du son
+    requestAnimationFrame(tick);
+  }
+  $('play').onclick = $('big').onclick = cv.onclick = play;
+  $('seek').oninput = e => { stop(); fresh = false; $('big').hidden = true; t = +e.target.value; show(); };
+  $('mute').onclick = () => { muted = !muted; if (gain) gain.gain.value = muted ? 0 : 1; $('mute').textContent = muted ? 'Son coupé' : 'Son activé'; };
+  addEventListener('keydown', e => { if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); play(); } });
+  new ResizeObserver(size).observe($('stage'));
+}
+</script>
+</body>
+</html>
